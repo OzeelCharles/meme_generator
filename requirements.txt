@@ -1,0 +1,7 @@
+# PyTorch AVEC CUDA (RTX 5060 = Blackwell -> CUDA >= 12.8). Installer d'abord :
+#   pip install --force-reinstall torch --index-url https://download.pytorch.org/whl/cu128
+torch
+numpy
+pillow
+transformers   # encodeur texte CLIP (phase 2 uniquement)
+kagglehub      # téléchargement du dataset

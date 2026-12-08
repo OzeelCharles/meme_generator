@@ -1,0 +1,5 @@
+data/
+runs/
+*.pt
+out*.png
+__pycache__/
