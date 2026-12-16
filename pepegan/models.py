@@ -80,6 +80,11 @@ class GBlock(nn.Module):
         return h + self.skip(F.interpolate(x, scale_factor=2, mode="nearest"))
 
 
+# LeakyReLU dans D : avec ReLU, les features finales peuvent toutes tomber à 0 ("D mort") ;
+# D sort alors la même valeur pour toute image et G ne reçoit plus aucun signal.
+D_SLOPE = 0.2
+
+
 class DBlock(nn.Module):
     def __init__(self, cin, cout, down=True, first=False):
         super().__init__()
@@ -89,8 +94,8 @@ class DBlock(nn.Module):
         self.skip = SN(nn.Conv2d(cin, cout, 1)) if (cin != cout or down) else None
 
     def forward(self, x):
-        h = x if self.first else F.relu(x)
-        h = self.conv2(F.relu(self.conv1(h)))
+        h = x if self.first else F.leaky_relu(x, D_SLOPE)
+        h = self.conv2(F.leaky_relu(self.conv1(h), D_SLOPE))
         if self.down:
             h = F.avg_pool2d(h, 2)
         s = x
@@ -169,7 +174,8 @@ class Discriminator(nn.Module):
             h = blk(h)
             if i == self.attn_at:
                 h = self.attn(h)
-        h = F.relu(h).sum(dim=(2, 3))                 # global sum pooling
+        h = F.leaky_relu(h, D_SLOPE).sum(dim=(2, 3))  # global sum pooling
+        self.last_features = h.detach()               # pour le diagnostic dans la boucle
         out = self.fc(h).squeeze(1)
         if self.text_dim > 0 and text_emb is not None:  # terme de projection
             out = out + (self.embed(text_emb) * h).sum(1)

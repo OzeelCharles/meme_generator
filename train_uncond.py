@@ -1,7 +1,7 @@
 """
 Phase 1 : GAN non-conditionnel  z ~ N(0, I)  ->  image de Pepe.
 
-    python train_uncond.py --data data/pepe --res 64 --steps 60000
+    python train_uncond.py --data data/pepe_clean --res 64
 
 Recette (hyperparamètres par défaut) :
   - perte hinge, SpectralNorm G+D, self-attention 32x32       (SAGAN)
@@ -29,13 +29,13 @@ def get_args():
     p.add_argument("--data", required=True, help="dossier d'images (récursif)")
     p.add_argument("--out", default="runs/uncond")
     p.add_argument("--res", type=int, default=64, choices=[32, 64, 128, 256])
-    p.add_argument("--ch", type=int, default=64, help="largeur de base des réseaux")
+    p.add_argument("--ch", type=int, default=32, help="largeur de base (32 pour ~600 images, 64 au-delà de ~5k)")
     p.add_argument("--z_dim", type=int, default=128)
     p.add_argument("--batch", type=int, default=64)
-    p.add_argument("--steps", type=int, default=60000, help="itérations de G")
+    p.add_argument("--steps", type=int, default=30000, help="itérations de G")
     p.add_argument("--n_dis", type=int, default=1, help="pas de D par pas de G")
     p.add_argument("--lr_g", type=float, default=1e-4)
-    p.add_argument("--lr_d", type=float, default=4e-4)
+    p.add_argument("--lr_d", type=float, default=2e-4)
     p.add_argument("--beta1", type=float, default=0.0)
     p.add_argument("--beta2", type=float, default=0.9)
     p.add_argument("--ema", type=float, default=0.999)
@@ -94,6 +94,7 @@ def main():
             with torch.no_grad():
                 fake = G(torch.randn(a.batch, a.z_dim, device=dev))
             d_real = D(diff_augment(real, a.diffaug))
+            feat_std = D.last_features.std(0).mean().item()  # ~0 => D ignore son entrée
             d_fake = D(diff_augment(fake, a.diffaug))
             loss_d = F.relu(1 - d_real).mean() + F.relu(1 + d_fake).mean()
             optD.zero_grad(set_to_none=True)
@@ -112,9 +113,15 @@ def main():
 
         if step % 100 == 0:
             it_s = 100 / (time.time() - t0); t0 = time.time()
+            gap = (d_real.mean() - d_fake.mean()).item()
             print(f"[{step:6d}] D {loss_d.item():.3f} | G {loss_g.item():.3f} | "
-                  f"D(x) {d_real.mean().item():+.2f} D(G(z)) {d_fake.mean().item():+.2f} | {it_s:.1f} it/s")
-            logw.writerow([step, loss_d.item(), loss_g.item(), d_real.mean().item(), d_fake.mean().item()])
+                  f"D(x) {d_real.mean().item():+.2f} D(G(z)) {d_fake.mean().item():+.2f} | "
+                  f"écart {gap:+.3f} std(D(x)) {d_real.std().item():.3f} feat {feat_std:.3g} | {it_s:.1f} it/s")
+            if step >= 500 and abs(gap) < 0.02 and d_real.std().item() < 0.02:
+                print("  /!\\ D sort la même valeur pour toutes les images (D mort) : "
+                      "arrête et baisse --lr_d, ou réduis --ch")
+            logw.writerow([step, loss_d.item(), loss_g.item(), d_real.mean().item(), d_fake.mean().item(),
+                           gap, d_real.std().item(), feat_std])
             log.flush()
 
         if step % a.sample_every == 0:

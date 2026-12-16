@@ -4,6 +4,7 @@ Génération à partir d'un vecteur bruit (et optionnellement d'un prompt).
     python generate.py --ckpt runs/uncond/last.pt --n 64
     python generate.py --ckpt runs/text/last.pt --prompt "sad pepe the frog crying" --n 16
     python generate.py --ckpt runs/uncond/last.pt --interp 10      # interpolation entre 2 bruits
+    python generate.py --ckpt runs/fastgan/last.pt --n 16           # checkpoint FastGAN (détecté tout seul)
 """
 import argparse
 
@@ -29,8 +30,13 @@ def main():
         torch.manual_seed(a.seed)
     ck = torch.load(a.ckpt, map_location=dev)
     cfg = ck["cfg"]
-    G = Generator(cfg["z_dim"], cfg["ch"], cfg["res"], text_dim=cfg.get("text_dim", 0)).to(dev)
-    G.load_state_dict(ck.get("G_infer", ck["G_ema"]))
+    if cfg.get("arch") == "fastgan":
+        from pepegan.fastgan import FastGenerator
+        G = FastGenerator(cfg["z_dim"], cfg["ngf"], cfg["res"]).to(dev)
+        G.load_state_dict(ck["G_ema"])
+    else:
+        G = Generator(cfg["z_dim"], cfg["ch"], cfg["res"], text_dim=cfg.get("text_dim", 0)).to(dev)
+        G.load_state_dict(ck.get("G_infer", ck["G_ema"]))
     G.eval()
 
     if a.interp:

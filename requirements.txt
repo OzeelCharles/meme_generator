@@ -5,3 +5,6 @@ numpy
 pillow
 transformers   # encodeur texte CLIP (phase 2 uniquement)
 kagglehub      # téléchargement du dataset
+diffusers      # modèle 3 : LoRA Stable Diffusion
+peft           # modèle 3
+safetensors    # modèle 3
